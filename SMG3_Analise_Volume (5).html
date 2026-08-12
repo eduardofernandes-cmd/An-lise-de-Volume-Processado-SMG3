@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SMG3 | Análise de Volume Processado</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&family=JetBrains+Mono:wght@400;600&display=swap');
+  :root {
+    --navy:#1A1A2E; --navy-mid:#16213E; --yellow:#FFE600;
+    --yellow-dim:rgba(255,230,0,0.12); --yellow-dim2:rgba(255,230,0,0.06);
+    --white:#FFFFFF; --gray:#8899AA; --gray-dim:rgba(136,153,170,0.15);
+    --green:#00E5A0; --blue:#4FC3F7; --red:#FF6B6B; --orange:#FFB74D;
+    --surface:rgba(255,255,255,0.04); --border:rgba(255,255,255,0.07);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--navy);color:var(--white);font-family:'Inter',sans-serif;font-size:13px;line-height:1.5;min-height:100vh;}
+
+  /* HEADER */
+  .header{background:var(--navy-mid);border-bottom:2px solid var(--yellow);padding:16px 28px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;}
+  .header-left{display:flex;align-items:center;gap:14px;}
+  .logo-badge{background:var(--yellow);color:var(--navy);font-weight:900;font-size:15px;padding:6px 12px;letter-spacing:1px;}
+  .header-title{font-size:14px;font-weight:600;}
+  .header-sub{font-size:11px;color:var(--gray);margin-top:1px;}
+  .header-right{display:flex;gap:20px;align-items:center;}
+  .header-kpi .val{font-size:20px;font-weight:900;color:var(--yellow);font-family:'JetBrains Mono',monospace;text-align:right;}
+  .header-kpi .lbl{font-size:9px;color:var(--gray);text-transform:uppercase;letter-spacing:.5px;text-align:right;}
+
+  /* FILTER BAR */
+  .filter-bar{background:var(--navy-mid);border-bottom:1px solid var(--border);padding:12px 28px;display:flex;align-items:center;gap:24px;flex-wrap:wrap;position:sticky;top:68px;z-index:99;}
+  .filter-group{display:flex;flex-direction:column;gap:5px;}
+  .filter-label{font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:var(--gray);font-weight:700;}
+  .filter-pills{display:flex;gap:6px;flex-wrap:wrap;}
+  .pill{display:inline-flex;align-items:center;padding:5px 12px;border-radius:3px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--gray);transition:all .15s;user-select:none;}
+  .pill:hover{border-color:var(--yellow);color:var(--yellow);}
+  .pill.active{background:var(--yellow);color:var(--navy);border-color:var(--yellow);}
+  .pill.am.active{background:var(--blue);color:var(--navy);border-color:var(--blue);}
+  .pill.pm.active{background:var(--orange);color:var(--navy);border-color:var(--orange);}
+  .pill.nd.active{background:var(--gray);color:var(--navy);border-color:var(--gray);}
+  .filter-divider{width:1px;height:40px;background:var(--border);}
+  .active-indicator{font-size:10px;color:var(--yellow);font-weight:600;white-space:nowrap;}
+
+  /* MAIN */
+  .main{padding:20px 28px;display:grid;gap:18px;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:18px;}
+  .card-title{font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:1px;margin-bottom:14px;display:flex;align-items:center;gap:7px;}
+  .card-title .dot{width:5px;height:5px;border-radius:50%;background:var(--yellow);flex-shrink:0;}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  .chart-wrap{position:relative;height:210px;}
+  .chart-wrap-lg{position:relative;height:280px;}
+
+  /* KPI ROW */
+  .kpi-row{display:flex;gap:12px;flex-wrap:wrap;}
+  .kpi-box{flex:1;min-width:120px;background:var(--yellow-dim2);border:1px solid var(--yellow-dim);border-radius:4px;padding:12px 14px;transition:all .2s;}
+  .kpi-box .kv{font-size:22px;font-weight:900;color:var(--yellow);font-family:'JetBrains Mono',monospace;}
+  .kpi-box .kl{font-size:9px;color:var(--gray);text-transform:uppercase;letter-spacing:.5px;margin-top:1px;}
+  .kpi-box .kp{font-size:11px;color:var(--green);font-weight:600;margin-top:2px;}
+  .kpi-box.total-box{border-color:rgba(255,230,0,0.3);background:rgba(255,230,0,0.08);}
+
+  /* HBARS */
+  .hbar-list{display:flex;flex-direction:column;gap:10px;}
+  .hbar-item{display:flex;flex-direction:column;gap:3px;}
+  .hbar-top{display:flex;justify-content:space-between;align-items:center;}
+  .hbar-name{font-size:11px;font-weight:500;}
+  .hbar-val{font-size:11px;font-family:'JetBrains Mono',monospace;color:var(--yellow);}
+  .hbar-track{height:5px;background:var(--gray-dim);border-radius:2px;overflow:hidden;}
+  .hbar-fill{height:100%;border-radius:2px;transition:width .5s ease;}
+
+  /* TABLE */
+  .tbl{width:100%;border-collapse:collapse;}
+  .tbl th{font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--gray);font-weight:600;padding:5px 8px;border-bottom:1px solid var(--border);text-align:right;}
+  .tbl th:first-child{text-align:left;}
+  .tbl td{font-size:11px;padding:6px 8px;border-bottom:1px solid var(--border);font-family:'JetBrains Mono',monospace;text-align:right;color:var(--white);}
+  .tbl td:first-child{font-family:'Inter',sans-serif;font-weight:500;text-align:left;}
+  .tbl tr:hover td{background:var(--yellow-dim2);}
+  .tbl .total-row td{color:var(--yellow);font-weight:700;border-top:1px solid var(--yellow-dim);border-bottom:none;}
+  .badge{display:inline-block;padding:2px 7px;border-radius:2px;font-size:10px;font-weight:700;font-family:'Inter';}
+  .badge-am{background:rgba(79,195,247,.2);color:var(--blue);}
+  .badge-pm{background:rgba(255,183,77,.2);color:var(--orange);}
+  .badge-nd{background:rgba(136,153,170,.2);color:var(--gray);}
+  .tag{display:inline-block;padding:1px 6px;border-radius:2px;font-size:10px;font-weight:600;}
+  .tag-smg3{background:rgba(255,230,0,.15);color:var(--yellow);}
+  .tag-emg22{background:rgba(79,195,247,.15);color:var(--blue);}
+  .tag-smg3s{background:rgba(0,229,160,.15);color:var(--green);}
+
+  .origin-scroll{max-height:340px;overflow-y:auto;}
+  .origin-scroll::-webkit-scrollbar{width:4px;}
+  .origin-scroll::-webkit-scrollbar-thumb{background:var(--border);}
+  .empty-state{text-align:center;padding:40px;color:var(--gray);font-size:12px;}
+  footer{text-align:center;padding:18px;color:var(--gray);font-size:10px;border-top:1px solid var(--border);}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="logo-badge">SMG3</div>
+    <div>
+      <div class="header-title">Análise de Volume Processado — PLAN_SHP_ORIGIN</div>
+      <div class="header-sub">SVC · Granularidade · Deviation · Pouso Alegre MG</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="header-kpi"><div class="val" id="hdrTotal">304.440</div><div class="lbl">Total pcts</div></div>
+    <div class="header-kpi"><div class="val">53</div><div class="lbl">Origens</div></div>
+    <div class="header-kpi"><div class="val">24</div><div class="lbl">Destinos</div></div>
+  </div>
+</div>
+
+<div class="filter-bar">
+  <div class="filter-group">
+    <div class="filter-label">Ciclo Operacional</div>
+    <div class="filter-pills">
+      <div class="pill active" data-filter="ciclo" data-val="ALL" onclick="setFilter('ciclo',this)">Todos</div>
+      <div class="pill am" data-filter="ciclo" data-val="AM" onclick="setFilter('ciclo',this)">🌅 AM</div>
+      <div class="pill pm" data-filter="ciclo" data-val="PM" onclick="setFilter('ciclo',this)">🌆 PM</div>
+      <div class="pill nd" data-filter="ciclo" data-val="N/D" onclick="setFilter('ciclo',this)">N/D</div>
+    </div>
+  </div>
+  <div class="filter-divider"></div>
+  <div class="filter-group">
+    <div class="filter-label">Service Type</div>
+    <div class="filter-pills">
+      <div class="pill active" data-filter="svc" data-val="ALL" onclick="setFilter('svc',this)">Todos</div>
+      <div class="pill" data-filter="svc" data-val="CONVENCIONAL" onclick="setFilter('svc',this)">CONV</div>
+      <div class="pill" data-filter="svc" data-val="PLACE PICK-UP (PU)" onclick="setFilter('svc',this)">PU</div>
+      <div class="pill" data-filter="svc" data-val="VOLUMOSO (VM)" onclick="setFilter('svc',this)">VM</div>
+      <div class="pill" data-filter="svc" data-val="SAME DAY (SD)" onclick="setFilter('svc',this)">SD</div>
+      <div class="pill" data-filter="svc" data-val="BULKY (BK)" onclick="setFilter('svc',this)">BK</div>
+    </div>
+  </div>
+  <div class="filter-divider"></div>
+  <div class="active-indicator" id="activeLabel">Exibindo: Todos os dados</div>
+</div>
+
+<div class="main">
+  <!-- KPI ROW -->
+  <div class="kpi-row" id="kpiRow"></div>
+
+  <!-- ROW 1 -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Volume por Weekday</div>
+      <div class="chart-wrap"><canvas id="chartWeekday"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Volume por Service Type</div>
+      <div class="chart-wrap"><canvas id="chartService"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ROW 2 -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Channel Facility LM</div>
+      <div class="hbar-list" id="channelBars"></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Ciclo Operacional</div>
+      <div class="chart-wrap"><canvas id="chartCiclo"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ROW 3 -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Weekday × Channel Facility LM</div>
+      <div class="chart-wrap-lg"><canvas id="chartWdChannel"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="dot"></span>Weekday × Ciclo Operacional</div>
+      <div class="chart-wrap-lg"><canvas id="chartWdCiclo"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Service x Channel table -->
+  <div class="card">
+    <div class="card-title"><span class="dot"></span>Service Type × Channel Facility LM</div>
+    <div id="svcChTable"></div>
+  </div>
+
+  <!-- PLAN_LAST_FACILITY -->
+  <div class="card">
+    <div class="card-title"><span class="dot"></span>PLAN_LAST_FACILITY — Volume por Destino</div>
+    <div class="chart-wrap-lg" style="height:320px;"><canvas id="chartFacility"></canvas></div>
+  </div>
+
+  <!-- ORIGIN TABLE -->
+  <div class="card">
+    <div class="card-title"><span class="dot"></span>PLAN_SHP_ORIGIN — Volume por Origem</div>
+    <div class="origin-scroll"><table class="tbl"><thead><tr><th>#</th><th>Origem</th><th>pcts</th><th>% Total</th><th style="text-align:left">Barra</th></tr></thead><tbody id="originTableBody"></tbody></table></div>
+  </div>
+
+  <!-- Ciclo x SVC table -->
+  <div class="card">
+    <div class="card-title"><span class="dot"></span>Ciclo × Service Type</div>
+    <div id="cicloSvcTable"></div>
+  </div>
+</div>
+
+<footer>SMG3 Pouso Alegre · ID Logistics / Mercado Livre RIMES · Agosto 2026</footer>
+
+<script>
+// ─── PALETTE ───────────────────────────────────────────────
+const C = { Y:'#FFE600', B:'#4FC3F7', G:'#00E5A0', O:'#FFB74D', R:'#FF6B6B', GR:'#8899AA', N:'#1A1A2E' };
+const gridC = 'rgba(255,255,255,0.06)';
+Chart.defaults.color = C.GR;
+Chart.defaults.font.family = 'Inter, sans-serif';
+Chart.defaults.font.size = 11;
+
+const WD = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const WD_PT = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+const SVCS = ['CONVENCIONAL','PLACE PICK-UP (PU)','VOLUMOSO (VM)','SAME DAY (SD)','BULKY (BK)'];
+const SVCS_SHORT = ['CONV','PU','VM','SD','BK'];
+const CHS = ['SMG3','EMG22','SMG3_S'];
+const CICLOS = ['AM','PM','N/D'];
+
+// ─── DATASET ───────────────────────────────────────────────
+const DATA = {"ALL__ALL":{"total":304440,"wd":{"Monday":62928,"Tuesday":76872,"Wednesday":39381,"Thursday":40573,"Friday":37404,"Saturday":27918,"Sunday":19364},"svc":{"CONVENCIONAL":270282,"PLACE PICK-UP (PU)":19653,"VOLUMOSO (VM)":10005,"SAME DAY (SD)":4161,"BULKY (BK)":339},"ch":{"SMG3":253851,"EMG22":46428,"SMG3_S":4161},"plf":{"BRXSP17":37804,"BRSP19":34957,"BRXSP10":26897,"BRSP02":25374,"BRSP18":24429,"XMG1":16752,"ARENA":16710,"BRMG01":13025,"CAMPINAS":12876,"BRXSP16":12642,"BRSP04":11266,"BRMG02":9797,"BRXSP18":9726,"BRXSP14":9516,"BRXSP5":8666,"BRSP06":8516,"BRSP11":6090,"XSP4":5281,"BRSP10":4663,"BRSP14":3274,"BRMG03":2573,"BRXSP9":2429,"BRXMG3":1011,"BRSP09":166},"origin":{"BRSP19":34957,"BRSP02":25374,"BRSP18":24429,"BRXSP10":21051,"ARENA":16693,"BRMG01":13025,"BRSP06":12700,"BRXSP16":12642,"CAMPINAS":11366,"BRSP04":11266,"BRMG02":9797,"BRXSP18":9726,"BRPR01":8671,"BRXSP5":8224,"BRXSP14":8098,"BRRJ02":6781,"XMG1":6594,"BRSP11":6090,"XSP4":5722,"BRXSC2":4957,"BRSP10":4663,"BRSP26":3659,"BRSP15":3436,"BRSC02":3377,"BRSP14":3274,"BRXGO1":3228,"BRSP25":2849,"BRXRS1":2772,"BRMG03":2573,"BRXPR4":2552,"BRBA01":2309,"BRXES1":2062,"BRXSP7":1792,"BRXPR3":1408,"BRXPR2":1041,"BRXMG3":1011,"BRPE01":909,"BRXSP11":830,"BRMG04":444,"BRXMG2":419,"BRXBA1":349,"BRXPE1":294,"BRBA02":271,"BRSP09":166,"BRXCE1":161,"BRSP24":113,"BRDF01":68,"BRES01":66,"BRSP33":57,"BRRS01":43,"BRSP28":37,"XPASC1":30,"BRSP30":14},"wdch":{"Monday":{"SMG3":53137,"EMG22":9024,"SMG3_S":767},"Tuesday":{"SMG3":64975,"EMG22":11381,"SMG3_S":516},"Wednesday":{"SMG3":32952,"EMG22":5895,"SMG3_S":534},"Thursday":{"SMG3":33421,"EMG22":6543,"SMG3_S":609},"Friday":{"SMG3":31069,"EMG22":5729,"SMG3_S":606},"Saturday":{"SMG3":22879,"EMG22":4353,"SMG3_S":686},"Sunday":{"SMG3":15418,"EMG22":3503,"SMG3_S":443}},"wdci":{"Monday":{"AM":58303,"PM":4625,"N/D":0},"Tuesday":{"AM":60891,"PM":15981,"N/D":0},"Wednesday":{"AM":31414,"PM":7967,"N/D":0},"Thursday":{"AM":32532,"PM":8041,"N/D":0},"Friday":{"AM":30113,"PM":7291,"N/D":0},"Saturday":{"AM":23330,"PM":4588,"N/D":0},"Sunday":{"AM":17639,"PM":1725,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":226946,"EMG22":43336,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":17914,"EMG22":1739,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":8652,"EMG22":1353,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":4161},"BULKY (BK)":{"SMG3":339,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":227219,"PLACE PICK-UP (PU)":16323,"VOLUMOSO (VM)":6237,"SAME DAY (SD)":4161,"BULKY (BK)":282},"PM":{"CONVENCIONAL":43063,"PLACE PICK-UP (PU)":3330,"VOLUMOSO (VM)":3768,"SAME DAY (SD)":0,"BULKY (BK)":57},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":268211,"delay":13354,"early":22875},"AM__ALL":{"total":254222,"wd":{"Monday":58303,"Tuesday":60891,"Wednesday":31414,"Thursday":32532,"Friday":30113,"Saturday":23330,"Sunday":17639},"svc":{"CONVENCIONAL":227219,"PLACE PICK-UP (PU)":16323,"VOLUMOSO (VM)":6237,"SAME DAY (SD)":4161,"BULKY (BK)":282},"ch":{"SMG3":211765,"EMG22":38296,"SMG3_S":4161},"plf":{"BRXSP17":37804,"BRSP19":34957,"BRXSP10":26897,"BRSP02":25374,"BRSP18":24429,"XMG1":16752,"ARENA":16710,"BRMG01":13025,"BRSP04":11266,"BRMG02":9797,"BRXSP18":9726,"BRXSP14":9516,"BRSP06":8516,"BRSP14":3274,"BRMG03":2573,"BRXSP9":2429,"BRXMG3":1011,"BRSP09":166},"origin":{"BRSP19":34957,"BRSP02":25374,"BRSP18":24429,"BRXSP10":21051,"ARENA":16693,"BRMG01":13025,"BRSP06":12700,"BRSP04":11266,"BRMG02":9797,"BRXSP18":9726,"BRPR01":8671,"BRXSP14":8098,"BRRJ02":6781,"XMG1":6594,"BRXSC2":4957,"BRSP26":3659,"BRSP15":3436,"BRSC02":3377,"BRSP14":3274,"BRXGO1":3228,"BRSP25":2849,"BRXRS1":2772,"BRMG03":2573,"BRXPR4":2552,"BRBA01":2309,"BRXES1":2062,"BRXPR3":1408,"BRXPR2":1041,"BRXMG3":1011,"BRPE01":909,"BRXSP11":830,"BRMG04":444,"XSP4":441,"BRXSP7":372,"BRXBA1":349,"BRXPE1":294,"BRBA02":271,"BRSP09":166,"BRXCE1":161,"BRDF01":68,"BRES01":66,"BRSP33":57,"BRRS01":43,"BRSP28":37,"XPASC1":30,"BRSP30":14},"wdch":{"Monday":{"SMG3":49162,"EMG22":8374,"SMG3_S":767},"Tuesday":{"SMG3":51554,"EMG22":8821,"SMG3_S":516},"Wednesday":{"SMG3":26245,"EMG22":4635,"SMG3_S":534},"Thursday":{"SMG3":26835,"EMG22":5088,"SMG3_S":609},"Friday":{"SMG3":24962,"EMG22":4545,"SMG3_S":606},"Saturday":{"SMG3":19024,"EMG22":3620,"SMG3_S":686},"Sunday":{"SMG3":13983,"EMG22":3213,"SMG3_S":443}},"wdci":{"Monday":{"AM":58303,"PM":0,"N/D":0},"Tuesday":{"AM":60891,"PM":0,"N/D":0},"Wednesday":{"AM":31414,"PM":0,"N/D":0},"Thursday":{"AM":32532,"PM":0,"N/D":0},"Friday":{"AM":30113,"PM":0,"N/D":0},"Saturday":{"AM":23330,"PM":0,"N/D":0},"Sunday":{"AM":17639,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":191210,"EMG22":36009,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":14916,"EMG22":1407,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":5357,"EMG22":880,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":4161},"BULKY (BK)":{"SMG3":282,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":227219,"PLACE PICK-UP (PU)":16323,"VOLUMOSO (VM)":6237,"SAME DAY (SD)":4161,"BULKY (BK)":282},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":222227,"delay":11783,"early":20212},"PM__ALL":{"total":50218,"wd":{"Monday":4625,"Tuesday":15981,"Wednesday":7967,"Thursday":8041,"Friday":7291,"Saturday":4588,"Sunday":1725},"svc":{"CONVENCIONAL":43063,"PLACE PICK-UP (PU)":3330,"VOLUMOSO (VM)":3768,"SAME DAY (SD)":0,"BULKY (BK)":57},"ch":{"SMG3":42086,"EMG22":8132,"SMG3_S":0},"plf":{"CAMPINAS":12876,"BRXSP16":12642,"BRXSP5":8666,"BRSP11":6090,"XSP4":5281,"BRSP10":4663},"origin":{"BRXSP16":12642,"CAMPINAS":11366,"BRXSP5":8224,"BRSP11":6090,"XSP4":5281,"BRSP10":4663,"BRXSP7":1420,"BRXMG2":419,"BRSP24":113},"wdch":{"Monday":{"SMG3":3975,"EMG22":650,"SMG3_S":0},"Tuesday":{"SMG3":13421,"EMG22":2560,"SMG3_S":0},"Wednesday":{"SMG3":6707,"EMG22":1260,"SMG3_S":0},"Thursday":{"SMG3":6586,"EMG22":1455,"SMG3_S":0},"Friday":{"SMG3":6107,"EMG22":1184,"SMG3_S":0},"Saturday":{"SMG3":3855,"EMG22":733,"SMG3_S":0},"Sunday":{"SMG3":1435,"EMG22":290,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":4625,"N/D":0},"Tuesday":{"AM":0,"PM":15981,"N/D":0},"Wednesday":{"AM":0,"PM":7967,"N/D":0},"Thursday":{"AM":0,"PM":8041,"N/D":0},"Friday":{"AM":0,"PM":7291,"N/D":0},"Saturday":{"AM":0,"PM":4588,"N/D":0},"Sunday":{"AM":0,"PM":1725,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":35736,"EMG22":7327,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":2998,"EMG22":332,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":3295,"EMG22":473,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":57,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":43063,"PLACE PICK-UP (PU)":3330,"VOLUMOSO (VM)":3768,"SAME DAY (SD)":0,"BULKY (BK)":57},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":45984,"delay":1571,"early":2663},"N/D__ALL":{"total":0,"wd":{"Monday":0,"Tuesday":0,"Wednesday":0,"Thursday":0,"Friday":0,"Saturday":0,"Sunday":0},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":0,"EMG22":0,"SMG3_S":0},"plf":{},"origin":{},"wdch":{"Monday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Tuesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Wednesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Thursday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Friday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Saturday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":0,"N/D":0},"Tuesday":{"AM":0,"PM":0,"N/D":0},"Wednesday":{"AM":0,"PM":0,"N/D":0},"Thursday":{"AM":0,"PM":0,"N/D":0},"Friday":{"AM":0,"PM":0,"N/D":0},"Saturday":{"AM":0,"PM":0,"N/D":0},"Sunday":{"AM":0,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":0,"delay":0,"early":0},"ALL__CONVENCIONAL":{"total":270282,"wd":{"Monday":53939,"Tuesday":69388,"Wednesday":35073,"Thursday":36533,"Friday":32703,"Saturday":25435,"Sunday":17211},"svc":{"CONVENCIONAL":270282,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":226946,"EMG22":43336,"SMG3_S":0},"plf":{"BRXSP17":33613,"BRSP19":32609,"BRXSP10":24298,"BRSP02":23823,"BRSP18":23076,"XMG1":14965,"ARENA":14798,"CAMPINAS":11030,"BRXSP16":11002,"BRSP04":10433,"BRMG02":9146,"BRXSP18":8602,"BRMG01":8101,"BRSP06":8093,"BRXSP14":7777,"BRXSP5":7500,"BRSP11":4970,"XSP4":4673,"BRSP10":3888,"BRSP14":3069,"BRMG03":1999,"BRXSP9":1927,"BRXMG3":890},"origin":{"BRSP19":32609,"BRSP02":23823,"BRSP18":23076,"BRXSP10":18921,"ARENA":14786,"BRSP06":12010,"BRXSP16":11002,"BRSP04":10433,"CAMPINAS":9847,"BRMG02":9146,"BRXSP18":8602,"BRMG01":8101,"BRPR01":7472,"BRXSP5":7120,"BRXSP14":6748,"BRRJ02":6096,"XMG1":5817,"XSP4":4990,"BRSP11":4970,"BRXSC2":4227,"BRSP10":3888,"BRSP26":3441,"BRSP15":3249,"BRSP14":3069,"BRSC02":3052,"BRXGO1":2860,"BRSP25":2725,"BRXRS1":2344,"BRBA01":2153,"BRXPR4":2120,"BRMG03":1999,"BRXES1":1765,"BRXSP7":1410,"BRXPR3":1205,"BRXMG3":890,"BRXPR2":847,"BRPE01":844,"BRXSP11":665,"BRXMG2":335,"BRXBA1":317,"BRMG04":299,"BRXPE1":263,"BRBA02":203,"BRXCE1":148,"BRSP24":105,"BRDF01":64,"BRES01":60,"BRSP33":54,"BRRS01":39,"BRSP28":35,"XPASC1":26,"BRSP30":12},"wdch":{"Monday":{"SMG3":45795,"EMG22":8144,"SMG3_S":0},"Tuesday":{"SMG3":58580,"EMG22":10808,"SMG3_S":0},"Wednesday":{"SMG3":29578,"EMG22":5495,"SMG3_S":0},"Thursday":{"SMG3":30399,"EMG22":6134,"SMG3_S":0},"Friday":{"SMG3":27392,"EMG22":5311,"SMG3_S":0},"Saturday":{"SMG3":21200,"EMG22":4235,"SMG3_S":0},"Sunday":{"SMG3":14002,"EMG22":3209,"SMG3_S":0}},"wdci":{"Monday":{"AM":50648,"PM":3291,"N/D":0},"Tuesday":{"AM":55391,"PM":13997,"N/D":0},"Wednesday":{"AM":28119,"PM":6954,"N/D":0},"Thursday":{"AM":29277,"PM":7256,"N/D":0},"Friday":{"AM":26504,"PM":6199,"N/D":0},"Saturday":{"AM":21281,"PM":4154,"N/D":0},"Sunday":{"AM":15999,"PM":1212,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":226946,"EMG22":43336,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":227219,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":43063,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":238059,"delay":11347,"early":20876},"ALL__PLACE PICK-UP (PU)":{"total":19653,"wd":{"Monday":6474,"Tuesday":5137,"Wednesday":2567,"Thursday":2294,"Friday":2433,"Saturday":720,"Sunday":28},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":19653,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":17914,"EMG22":1739,"SMG3_S":0},"plf":{"BRSP19":2347,"BRXSP17":2218,"BRXSP10":2113,"BRSP02":1535,"BRSP18":1353,"ARENA":1208,"XMG1":1147,"CAMPINAS":870,"BRXSP16":869,"BRSP04":832,"BRMG01":743,"BRXSP18":654,"BRXSP5":626,"BRMG02":570,"BRXSP14":544,"BRSP06":399,"XSP4":365,"BRSP11":327,"BRSP10":273,"BRXSP9":255,"BRSP14":205,"BRMG03":129,"BRXMG3":71},"origin":{"BRSP19":2347,"BRXSP10":1646,"BRSP02":1535,"BRSP18":1353,"ARENA":1206,"BRXSP16":869,"BRSP04":832,"CAMPINAS":769,"BRMG01":743,"BRXSP18":654,"BRSP06":612,"BRXSP5":594,"BRMG02":570,"BRPR01":564,"XMG1":461,"BRXSP14":456,"BRRJ02":440,"XSP4":392,"BRXSC2":362,"BRSP11":327,"BRSP10":273,"BRSC02":246,"BRXGO1":227,"BRSP26":218,"BRSP14":205,"BRXPR4":189,"BRSP15":187,"BRXRS1":184,"BRBA01":151,"BRXES1":142,"BRMG03":129,"BRSP25":124,"BRXSP7":109,"BRXPR3":105,"BRXPR2":76,"BRXMG3":71,"BRXSP11":66,"BRPE01":63,"BRXMG2":34,"BRXPE1":23,"BRMG04":21,"BRXBA1":21,"BRBA02":17,"BRXCE1":10,"BRSP24":8,"BRES01":6,"BRDF01":4,"BRRS01":3,"BRSP33":3,"BRSP30":2,"BRSP28":2,"XPASC1":2},"wdch":{"Monday":{"SMG3":5806,"EMG22":668,"SMG3_S":0},"Tuesday":{"SMG3":4781,"EMG22":356,"SMG3_S":0},"Wednesday":{"SMG3":2327,"EMG22":240,"SMG3_S":0},"Thursday":{"SMG3":2022,"EMG22":272,"SMG3_S":0},"Friday":{"SMG3":2233,"EMG22":200,"SMG3_S":0},"Saturday":{"SMG3":719,"EMG22":1,"SMG3_S":0},"Sunday":{"SMG3":26,"EMG22":2,"SMG3_S":0}},"wdci":{"Monday":{"AM":5816,"PM":658,"N/D":0},"Tuesday":{"AM":4093,"PM":1044,"N/D":0},"Wednesday":{"AM":2026,"PM":541,"N/D":0},"Thursday":{"AM":1820,"PM":474,"N/D":0},"Friday":{"AM":1960,"PM":473,"N/D":0},"Saturday":{"AM":587,"PM":133,"N/D":0},"Sunday":{"AM":21,"PM":7,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":17914,"EMG22":1739,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":16323,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":3330,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":17662,"delay":852,"early":1139},"ALL__VOLUMOSO (VM)":{"total":10005,"wd":{"Monday":1682,"Tuesday":1749,"Wednesday":1183,"Thursday":1100,"Friday":1601,"Saturday":1051,"Sunday":1639},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":10005,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":8652,"EMG22":1353,"SMG3_S":0},"plf":{"BRXSP17":1911,"BRXSP14":1188,"CAMPINAS":934,"BRSP11":782,"BRXSP16":769,"ARENA":686,"XMG1":625,"BRXSP5":539,"BRSP10":501,"BRXSP10":481,"BRXSP18":470,"BRMG03":445,"XSP4":243,"BRXSP9":225,"BRMG02":81,"BRXMG3":49,"BRSP06":24,"BRMG01":20,"BRSP02":16,"BRSP09":14,"BRSP04":1,"BRSP19":1},"origin":{"BRXSP14":885,"BRSP11":782,"BRXSP16":769,"CAMPINAS":708,"ARENA":684,"BRPR01":608,"BRXSP5":509,"BRSP10":501,"BRXSP10":479,"BRXSP18":470,"BRMG03":445,"BRXSC2":367,"XSP4":340,"XMG1":303,"BRXSP7":271,"BRRJ02":244,"BRXPR4":243,"BRXRS1":240,"BRXGO1":137,"BRXES1":128,"BRXPR2":118,"BRMG04":114,"BRXSP11":99,"BRXPR3":90,"BRMG02":81,"BRSC02":78,"BRSP06":78,"BRBA02":51,"BRXMG2":50,"BRXMG3":49,"BRMG01":20,"BRSP02":16,"BRSP09":14,"BRXBA1":11,"BRXPE1":8,"BRBA01":5,"BRXCE1":3,"BRPE01":2,"XPASC1":2,"BRSP19":1,"BRSP04":1,"BRRS01":1},"wdch":{"Monday":{"SMG3":1470,"EMG22":212,"SMG3_S":0},"Tuesday":{"SMG3":1532,"EMG22":217,"SMG3_S":0},"Wednesday":{"SMG3":1023,"EMG22":160,"SMG3_S":0},"Thursday":{"SMG3":963,"EMG22":137,"SMG3_S":0},"Friday":{"SMG3":1383,"EMG22":218,"SMG3_S":0},"Saturday":{"SMG3":934,"EMG22":117,"SMG3_S":0},"Sunday":{"SMG3":1347,"EMG22":292,"SMG3_S":0}},"wdci":{"Monday":{"AM":1010,"PM":672,"N/D":0},"Tuesday":{"AM":817,"PM":932,"N/D":0},"Wednesday":{"AM":718,"PM":465,"N/D":0},"Thursday":{"AM":801,"PM":299,"N/D":0},"Friday":{"AM":999,"PM":602,"N/D":0},"Saturday":{"AM":752,"PM":299,"N/D":0},"Sunday":{"AM":1140,"PM":499,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":8652,"EMG22":1353,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":6237,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":3768,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":8553,"delay":653,"early":799},"ALL__SAME DAY (SD)":{"total":4161,"wd":{"Monday":767,"Tuesday":516,"Wednesday":534,"Thursday":609,"Friday":606,"Saturday":686,"Sunday":443},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":4161,"BULKY (BK)":0},"ch":{"SMG3":0,"EMG22":0,"SMG3_S":4161},"plf":{"BRMG01":4161},"origin":{"BRMG01":4161},"wdch":{"Monday":{"SMG3":0,"EMG22":0,"SMG3_S":767},"Tuesday":{"SMG3":0,"EMG22":0,"SMG3_S":516},"Wednesday":{"SMG3":0,"EMG22":0,"SMG3_S":534},"Thursday":{"SMG3":0,"EMG22":0,"SMG3_S":609},"Friday":{"SMG3":0,"EMG22":0,"SMG3_S":606},"Saturday":{"SMG3":0,"EMG22":0,"SMG3_S":686},"Sunday":{"SMG3":0,"EMG22":0,"SMG3_S":443}},"wdci":{"Monday":{"AM":767,"PM":0,"N/D":0},"Tuesday":{"AM":516,"PM":0,"N/D":0},"Wednesday":{"AM":534,"PM":0,"N/D":0},"Thursday":{"AM":609,"PM":0,"N/D":0},"Friday":{"AM":606,"PM":0,"N/D":0},"Saturday":{"AM":686,"PM":0,"N/D":0},"Sunday":{"AM":443,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":4161},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":4161,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":3719,"delay":442,"early":0},"ALL__BULKY (BK)":{"total":339,"wd":{"Monday":66,"Tuesday":82,"Wednesday":24,"Thursday":37,"Friday":61,"Saturday":26,"Sunday":43},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":339},"ch":{"SMG3":339,"EMG22":0,"SMG3_S":0},"plf":{"BRSP09":152,"BRXSP17":62,"CAMPINAS":42,"BRXSP9":22,"ARENA":18,"XMG1":15,"BRSP11":11,"BRXSP14":7,"BRXSP10":5,"BRXSP16":2,"BRSP10":1,"BRXMG3":1,"BRXSP5":1},"origin":{"BRSP09":152,"CAMPINAS":42,"BRXES1":27,"BRPR01":27,"ARENA":17,"XMG1":13,"BRSP11":11,"BRMG04":10,"BRXSP14":9,"BRXPR3":8,"BRXSP10":5,"BRXGO1":4,"BRXRS1":4,"BRXSP7":2,"BRXSP16":2,"BRSC02":1,"BRRJ02":1,"BRXMG3":1,"BRSP10":1,"BRXSC2":1,"BRXSP5":1},"wdch":{"Monday":{"SMG3":66,"EMG22":0,"SMG3_S":0},"Tuesday":{"SMG3":82,"EMG22":0,"SMG3_S":0},"Wednesday":{"SMG3":24,"EMG22":0,"SMG3_S":0},"Thursday":{"SMG3":37,"EMG22":0,"SMG3_S":0},"Friday":{"SMG3":61,"EMG22":0,"SMG3_S":0},"Saturday":{"SMG3":26,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":43,"EMG22":0,"SMG3_S":0}},"wdci":{"Monday":{"AM":62,"PM":4,"N/D":0},"Tuesday":{"AM":74,"PM":8,"N/D":0},"Wednesday":{"AM":17,"PM":7,"N/D":0},"Thursday":{"AM":25,"PM":12,"N/D":0},"Friday":{"AM":44,"PM":17,"N/D":0},"Saturday":{"AM":24,"PM":2,"N/D":0},"Sunday":{"AM":36,"PM":7,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":339,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":282},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":57},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":218,"delay":60,"early":61},"AM__CONVENCIONAL":{"total":227219,"wd":{"Monday":50648,"Tuesday":55391,"Wednesday":28119,"Thursday":29277,"Friday":26504,"Saturday":21281,"Sunday":15999},"svc":{"CONVENCIONAL":227219,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":191210,"EMG22":36009,"SMG3_S":0},"plf":{"BRXSP17":33613,"BRSP19":32609,"BRXSP10":24298,"BRSP02":23823,"BRSP18":23076,"XMG1":14965,"ARENA":14798,"BRSP04":10433,"BRMG02":9146,"BRXSP18":8602,"BRMG01":8101,"BRSP06":8093,"BRXSP14":7777,"BRSP14":3069,"BRMG03":1999,"BRXSP9":1927,"BRXMG3":890},"origin":{"BRSP19":32609,"BRSP02":23823,"BRSP18":23076,"BRXSP10":18921,"ARENA":14786,"BRSP06":12010,"BRSP04":10433,"BRMG02":9146,"BRXSP18":8602,"BRMG01":8101,"BRPR01":7472,"BRXSP14":6748,"BRRJ02":6096,"XMG1":5817,"BRXSC2":4227,"BRSP26":3441,"BRSP15":3249,"BRSP14":3069,"BRSC02":3052,"BRXGO1":2860,"BRSP25":2725,"BRXRS1":2344,"BRBA01":2153,"BRXPR4":2120,"BRMG03":1999,"BRXES1":1765,"BRXPR3":1205,"BRXMG3":890,"BRXPR2":847,"BRPE01":844,"BRXSP11":665,"XSP4":317,"BRXBA1":317,"BRMG04":299,"BRXSP7":287,"BRXPE1":263,"BRBA02":203,"BRXCE1":148,"BRDF01":64,"BRES01":60,"BRSP33":54,"BRRS01":39,"BRSP28":35,"XPASC1":26,"BRSP30":12},"wdch":{"Monday":{"SMG3":43004,"EMG22":7644,"SMG3_S":0},"Tuesday":{"SMG3":46945,"EMG22":8446,"SMG3_S":0},"Wednesday":{"SMG3":23766,"EMG22":4353,"SMG3_S":0},"Thursday":{"SMG3":24493,"EMG22":4784,"SMG3_S":0},"Friday":{"SMG3":22263,"EMG22":4241,"SMG3_S":0},"Saturday":{"SMG3":17743,"EMG22":3538,"SMG3_S":0},"Sunday":{"SMG3":12996,"EMG22":3003,"SMG3_S":0}},"wdci":{"Monday":{"AM":50648,"PM":0,"N/D":0},"Tuesday":{"AM":55391,"PM":0,"N/D":0},"Wednesday":{"AM":28119,"PM":0,"N/D":0},"Thursday":{"AM":29277,"PM":0,"N/D":0},"Friday":{"AM":26504,"PM":0,"N/D":0},"Saturday":{"AM":21281,"PM":0,"N/D":0},"Sunday":{"AM":15999,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":191210,"EMG22":36009,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":227219,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":198572,"delay":10105,"early":18542},"AM__PLACE PICK-UP (PU)":{"total":16323,"wd":{"Monday":5816,"Tuesday":4093,"Wednesday":2026,"Thursday":1820,"Friday":1960,"Saturday":587,"Sunday":21},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":16323,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":14916,"EMG22":1407,"SMG3_S":0},"plf":{"BRSP19":2347,"BRXSP17":2218,"BRXSP10":2113,"BRSP02":1535,"BRSP18":1353,"ARENA":1208,"XMG1":1147,"BRSP04":832,"BRMG01":743,"BRXSP18":654,"BRMG02":570,"BRXSP14":544,"BRSP06":399,"BRXSP9":255,"BRSP14":205,"BRMG03":129,"BRXMG3":71},"origin":{"BRSP19":2347,"BRXSP10":1646,"BRSP02":1535,"BRSP18":1353,"ARENA":1206,"BRSP04":832,"BRMG01":743,"BRXSP18":654,"BRSP06":612,"BRMG02":570,"BRPR01":564,"XMG1":461,"BRXSP14":456,"BRRJ02":440,"BRXSC2":362,"BRSC02":246,"BRXGO1":227,"BRSP26":218,"BRSP14":205,"BRXPR4":189,"BRSP15":187,"BRXRS1":184,"BRBA01":151,"BRXES1":142,"BRMG03":129,"BRSP25":124,"BRXPR3":105,"BRXPR2":76,"BRXMG3":71,"BRXSP11":66,"BRPE01":63,"XSP4":27,"BRXPE1":23,"BRMG04":21,"BRXBA1":21,"BRXSP7":18,"BRBA02":17,"BRXCE1":10,"BRES01":6,"BRDF01":4,"BRRS01":3,"BRSP33":3,"BRSP30":2,"BRSP28":2,"XPASC1":2},"wdch":{"Monday":{"SMG3":5222,"EMG22":594,"SMG3_S":0},"Tuesday":{"SMG3":3823,"EMG22":270,"SMG3_S":0},"Wednesday":{"SMG3":1845,"EMG22":181,"SMG3_S":0},"Thursday":{"SMG3":1616,"EMG22":204,"SMG3_S":0},"Friday":{"SMG3":1804,"EMG22":156,"SMG3_S":0},"Saturday":{"SMG3":586,"EMG22":1,"SMG3_S":0},"Sunday":{"SMG3":20,"EMG22":1,"SMG3_S":0}},"wdci":{"Monday":{"AM":5816,"PM":0,"N/D":0},"Tuesday":{"AM":4093,"PM":0,"N/D":0},"Wednesday":{"AM":2026,"PM":0,"N/D":0},"Thursday":{"AM":1820,"PM":0,"N/D":0},"Friday":{"AM":1960,"PM":0,"N/D":0},"Saturday":{"AM":587,"PM":0,"N/D":0},"Sunday":{"AM":21,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":14916,"EMG22":1407,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":16323,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":14579,"delay":740,"early":1004},"AM__VOLUMOSO (VM)":{"total":6237,"wd":{"Monday":1010,"Tuesday":817,"Wednesday":718,"Thursday":801,"Friday":999,"Saturday":752,"Sunday":1140},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":6237,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":5357,"EMG22":880,"SMG3_S":0},"plf":{"BRXSP17":1911,"BRXSP14":1188,"ARENA":686,"XMG1":625,"BRXSP10":481,"BRXSP18":470,"BRMG03":445,"BRXSP9":225,"BRMG02":81,"BRXMG3":49,"BRSP06":24,"BRMG01":20,"BRSP02":16,"BRSP09":14,"BRSP04":1,"BRSP19":1},"origin":{"BRXSP14":885,"ARENA":684,"BRPR01":608,"BRXSP10":479,"BRXSP18":470,"BRMG03":445,"BRXSC2":367,"XMG1":303,"BRRJ02":244,"BRXPR4":243,"BRXRS1":240,"BRXGO1":137,"BRXES1":128,"BRXPR2":118,"BRMG04":114,"BRXSP11":99,"XSP4":97,"BRXPR3":90,"BRMG02":81,"BRSC02":78,"BRSP06":78,"BRXSP7":65,"BRBA02":51,"BRXMG3":49,"BRMG01":20,"BRSP02":16,"BRSP09":14,"BRXBA1":11,"BRXPE1":8,"BRBA01":5,"BRXCE1":3,"BRPE01":2,"XPASC1":2,"BRSP19":1,"BRRS01":1,"BRSP04":1},"wdch":{"Monday":{"SMG3":874,"EMG22":136,"SMG3_S":0},"Tuesday":{"SMG3":712,"EMG22":105,"SMG3_S":0},"Wednesday":{"SMG3":617,"EMG22":101,"SMG3_S":0},"Thursday":{"SMG3":701,"EMG22":100,"SMG3_S":0},"Friday":{"SMG3":851,"EMG22":148,"SMG3_S":0},"Saturday":{"SMG3":671,"EMG22":81,"SMG3_S":0},"Sunday":{"SMG3":931,"EMG22":209,"SMG3_S":0}},"wdci":{"Monday":{"AM":1010,"PM":0,"N/D":0},"Tuesday":{"AM":817,"PM":0,"N/D":0},"Wednesday":{"AM":718,"PM":0,"N/D":0},"Thursday":{"AM":801,"PM":0,"N/D":0},"Friday":{"AM":999,"PM":0,"N/D":0},"Saturday":{"AM":752,"PM":0,"N/D":0},"Sunday":{"AM":1140,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":5357,"EMG22":880,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":6237,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":5171,"delay":439,"early":627},"AM__SAME DAY (SD)":{"total":4161,"wd":{"Monday":767,"Tuesday":516,"Wednesday":534,"Thursday":609,"Friday":606,"Saturday":686,"Sunday":443},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":4161,"BULKY (BK)":0},"ch":{"SMG3":0,"EMG22":0,"SMG3_S":4161},"plf":{"BRMG01":4161},"origin":{"BRMG01":4161},"wdch":{"Monday":{"SMG3":0,"EMG22":0,"SMG3_S":767},"Tuesday":{"SMG3":0,"EMG22":0,"SMG3_S":516},"Wednesday":{"SMG3":0,"EMG22":0,"SMG3_S":534},"Thursday":{"SMG3":0,"EMG22":0,"SMG3_S":609},"Friday":{"SMG3":0,"EMG22":0,"SMG3_S":606},"Saturday":{"SMG3":0,"EMG22":0,"SMG3_S":686},"Sunday":{"SMG3":0,"EMG22":0,"SMG3_S":443}},"wdci":{"Monday":{"AM":767,"PM":0,"N/D":0},"Tuesday":{"AM":516,"PM":0,"N/D":0},"Wednesday":{"AM":534,"PM":0,"N/D":0},"Thursday":{"AM":609,"PM":0,"N/D":0},"Friday":{"AM":606,"PM":0,"N/D":0},"Saturday":{"AM":686,"PM":0,"N/D":0},"Sunday":{"AM":443,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":4161},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":4161,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":3719,"delay":442,"early":0},"AM__BULKY (BK)":{"total":282,"wd":{"Monday":62,"Tuesday":74,"Wednesday":17,"Thursday":25,"Friday":44,"Saturday":24,"Sunday":36},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":282},"ch":{"SMG3":282,"EMG22":0,"SMG3_S":0},"plf":{"BRSP09":152,"BRXSP17":62,"BRXSP9":22,"ARENA":18,"XMG1":15,"BRXSP14":7,"BRXSP10":5,"BRXMG3":1},"origin":{"BRSP09":152,"BRPR01":27,"BRXES1":27,"ARENA":17,"XMG1":13,"BRMG04":10,"BRXSP14":9,"BRXPR3":8,"BRXSP10":5,"BRXRS1":4,"BRXGO1":4,"BRXSP7":2,"BRSC02":1,"BRRJ02":1,"BRXSC2":1,"BRXMG3":1},"wdch":{"Monday":{"SMG3":62,"EMG22":0,"SMG3_S":0},"Tuesday":{"SMG3":74,"EMG22":0,"SMG3_S":0},"Wednesday":{"SMG3":17,"EMG22":0,"SMG3_S":0},"Thursday":{"SMG3":25,"EMG22":0,"SMG3_S":0},"Friday":{"SMG3":44,"EMG22":0,"SMG3_S":0},"Saturday":{"SMG3":24,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":36,"EMG22":0,"SMG3_S":0}},"wdci":{"Monday":{"AM":62,"PM":0,"N/D":0},"Tuesday":{"AM":74,"PM":0,"N/D":0},"Wednesday":{"AM":17,"PM":0,"N/D":0},"Thursday":{"AM":25,"PM":0,"N/D":0},"Friday":{"AM":44,"PM":0,"N/D":0},"Saturday":{"AM":24,"PM":0,"N/D":0},"Sunday":{"AM":36,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":282,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":282},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":186,"delay":57,"early":39},"PM__CONVENCIONAL":{"total":43063,"wd":{"Monday":3291,"Tuesday":13997,"Wednesday":6954,"Thursday":7256,"Friday":6199,"Saturday":4154,"Sunday":1212},"svc":{"CONVENCIONAL":43063,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":35736,"EMG22":7327,"SMG3_S":0},"plf":{"CAMPINAS":11030,"BRXSP16":11002,"BRXSP5":7500,"BRSP11":4970,"XSP4":4673,"BRSP10":3888},"origin":{"BRXSP16":11002,"CAMPINAS":9847,"BRXSP5":7120,"BRSP11":4970,"XSP4":4673,"BRSP10":3888,"BRXSP7":1123,"BRXMG2":335,"BRSP24":105},"wdch":{"Monday":{"SMG3":2791,"EMG22":500,"SMG3_S":0},"Tuesday":{"SMG3":11635,"EMG22":2362,"SMG3_S":0},"Wednesday":{"SMG3":5812,"EMG22":1142,"SMG3_S":0},"Thursday":{"SMG3":5906,"EMG22":1350,"SMG3_S":0},"Friday":{"SMG3":5129,"EMG22":1070,"SMG3_S":0},"Saturday":{"SMG3":3457,"EMG22":697,"SMG3_S":0},"Sunday":{"SMG3":1006,"EMG22":206,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":3291,"N/D":0},"Tuesday":{"AM":0,"PM":13997,"N/D":0},"Wednesday":{"AM":0,"PM":6954,"N/D":0},"Thursday":{"AM":0,"PM":7256,"N/D":0},"Friday":{"AM":0,"PM":6199,"N/D":0},"Saturday":{"AM":0,"PM":4154,"N/D":0},"Sunday":{"AM":0,"PM":1212,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":35736,"EMG22":7327,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":43063,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":39487,"delay":1242,"early":2334},"PM__PLACE PICK-UP (PU)":{"total":3330,"wd":{"Monday":658,"Tuesday":1044,"Wednesday":541,"Thursday":474,"Friday":473,"Saturday":133,"Sunday":7},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":3330,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":2998,"EMG22":332,"SMG3_S":0},"plf":{"CAMPINAS":870,"BRXSP16":869,"BRXSP5":626,"XSP4":365,"BRSP11":327,"BRSP10":273},"origin":{"BRXSP16":869,"CAMPINAS":769,"BRXSP5":594,"XSP4":365,"BRSP11":327,"BRSP10":273,"BRXSP7":91,"BRXMG2":34,"BRSP24":8},"wdch":{"Monday":{"SMG3":584,"EMG22":74,"SMG3_S":0},"Tuesday":{"SMG3":958,"EMG22":86,"SMG3_S":0},"Wednesday":{"SMG3":482,"EMG22":59,"SMG3_S":0},"Thursday":{"SMG3":406,"EMG22":68,"SMG3_S":0},"Friday":{"SMG3":429,"EMG22":44,"SMG3_S":0},"Saturday":{"SMG3":133,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":6,"EMG22":1,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":658,"N/D":0},"Tuesday":{"AM":0,"PM":1044,"N/D":0},"Wednesday":{"AM":0,"PM":541,"N/D":0},"Thursday":{"AM":0,"PM":474,"N/D":0},"Friday":{"AM":0,"PM":473,"N/D":0},"Saturday":{"AM":0,"PM":133,"N/D":0},"Sunday":{"AM":0,"PM":7,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":2998,"EMG22":332,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":3330,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":3083,"delay":112,"early":135},"PM__VOLUMOSO (VM)":{"total":3768,"wd":{"Monday":672,"Tuesday":932,"Wednesday":465,"Thursday":299,"Friday":602,"Saturday":299,"Sunday":499},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":3768,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":3295,"EMG22":473,"SMG3_S":0},"plf":{"CAMPINAS":934,"BRSP11":782,"BRXSP16":769,"BRXSP5":539,"BRSP10":501,"XSP4":243},"origin":{"BRSP11":782,"BRXSP16":769,"CAMPINAS":708,"BRXSP5":509,"BRSP10":501,"XSP4":243,"BRXSP7":206,"BRXMG2":50},"wdch":{"Monday":{"SMG3":596,"EMG22":76,"SMG3_S":0},"Tuesday":{"SMG3":820,"EMG22":112,"SMG3_S":0},"Wednesday":{"SMG3":406,"EMG22":59,"SMG3_S":0},"Thursday":{"SMG3":262,"EMG22":37,"SMG3_S":0},"Friday":{"SMG3":532,"EMG22":70,"SMG3_S":0},"Saturday":{"SMG3":263,"EMG22":36,"SMG3_S":0},"Sunday":{"SMG3":416,"EMG22":83,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":672,"N/D":0},"Tuesday":{"AM":0,"PM":932,"N/D":0},"Wednesday":{"AM":0,"PM":465,"N/D":0},"Thursday":{"AM":0,"PM":299,"N/D":0},"Friday":{"AM":0,"PM":602,"N/D":0},"Saturday":{"AM":0,"PM":299,"N/D":0},"Sunday":{"AM":0,"PM":499,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":3295,"EMG22":473,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":3768,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":3382,"delay":214,"early":172},"PM__SAME DAY (SD)":{"total":0,"wd":{"Monday":0,"Tuesday":0,"Wednesday":0,"Thursday":0,"Friday":0,"Saturday":0,"Sunday":0},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":0,"EMG22":0,"SMG3_S":0},"plf":{},"origin":{},"wdch":{"Monday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Tuesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Wednesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Thursday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Friday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Saturday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":0,"N/D":0},"Tuesday":{"AM":0,"PM":0,"N/D":0},"Wednesday":{"AM":0,"PM":0,"N/D":0},"Thursday":{"AM":0,"PM":0,"N/D":0},"Friday":{"AM":0,"PM":0,"N/D":0},"Saturday":{"AM":0,"PM":0,"N/D":0},"Sunday":{"AM":0,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":0,"delay":0,"early":0},"PM__BULKY (BK)":{"total":57,"wd":{"Monday":4,"Tuesday":8,"Wednesday":7,"Thursday":12,"Friday":17,"Saturday":2,"Sunday":7},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":57},"ch":{"SMG3":57,"EMG22":0,"SMG3_S":0},"plf":{"CAMPINAS":42,"BRSP11":11,"BRXSP16":2,"BRSP10":1,"BRXSP5":1},"origin":{"CAMPINAS":42,"BRSP11":11,"BRXSP16":2,"BRSP10":1,"BRXSP5":1},"wdch":{"Monday":{"SMG3":4,"EMG22":0,"SMG3_S":0},"Tuesday":{"SMG3":8,"EMG22":0,"SMG3_S":0},"Wednesday":{"SMG3":7,"EMG22":0,"SMG3_S":0},"Thursday":{"SMG3":12,"EMG22":0,"SMG3_S":0},"Friday":{"SMG3":17,"EMG22":0,"SMG3_S":0},"Saturday":{"SMG3":2,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":7,"EMG22":0,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":4,"N/D":0},"Tuesday":{"AM":0,"PM":8,"N/D":0},"Wednesday":{"AM":0,"PM":7,"N/D":0},"Thursday":{"AM":0,"PM":12,"N/D":0},"Friday":{"AM":0,"PM":17,"N/D":0},"Saturday":{"AM":0,"PM":2,"N/D":0},"Sunday":{"AM":0,"PM":7,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":57,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":57},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":32,"delay":3,"early":22},"N/D__CONVENCIONAL":{"total":0,"wd":{"Monday":0,"Tuesday":0,"Wednesday":0,"Thursday":0,"Friday":0,"Saturday":0,"Sunday":0},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":0,"EMG22":0,"SMG3_S":0},"plf":{},"origin":{},"wdch":{"Monday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Tuesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Wednesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Thursday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Friday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Saturday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":0,"N/D":0},"Tuesday":{"AM":0,"PM":0,"N/D":0},"Wednesday":{"AM":0,"PM":0,"N/D":0},"Thursday":{"AM":0,"PM":0,"N/D":0},"Friday":{"AM":0,"PM":0,"N/D":0},"Saturday":{"AM":0,"PM":0,"N/D":0},"Sunday":{"AM":0,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":0,"delay":0,"early":0},"N/D__PLACE PICK-UP (PU)":{"total":0,"wd":{"Monday":0,"Tuesday":0,"Wednesday":0,"Thursday":0,"Friday":0,"Saturday":0,"Sunday":0},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":0,"EMG22":0,"SMG3_S":0},"plf":{},"origin":{},"wdch":{"Monday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Tuesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Wednesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Thursday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Friday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Saturday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":0,"N/D":0},"Tuesday":{"AM":0,"PM":0,"N/D":0},"Wednesday":{"AM":0,"PM":0,"N/D":0},"Thursday":{"AM":0,"PM":0,"N/D":0},"Friday":{"AM":0,"PM":0,"N/D":0},"Saturday":{"AM":0,"PM":0,"N/D":0},"Sunday":{"AM":0,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":0,"delay":0,"early":0},"N/D__VOLUMOSO (VM)":{"total":0,"wd":{"Monday":0,"Tuesday":0,"Wednesday":0,"Thursday":0,"Friday":0,"Saturday":0,"Sunday":0},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":0,"EMG22":0,"SMG3_S":0},"plf":{},"origin":{},"wdch":{"Monday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Tuesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Wednesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Thursday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Friday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Saturday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":0,"N/D":0},"Tuesday":{"AM":0,"PM":0,"N/D":0},"Wednesday":{"AM":0,"PM":0,"N/D":0},"Thursday":{"AM":0,"PM":0,"N/D":0},"Friday":{"AM":0,"PM":0,"N/D":0},"Saturday":{"AM":0,"PM":0,"N/D":0},"Sunday":{"AM":0,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":0,"delay":0,"early":0},"N/D__SAME DAY (SD)":{"total":0,"wd":{"Monday":0,"Tuesday":0,"Wednesday":0,"Thursday":0,"Friday":0,"Saturday":0,"Sunday":0},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":0,"EMG22":0,"SMG3_S":0},"plf":{},"origin":{},"wdch":{"Monday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Tuesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Wednesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Thursday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Friday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Saturday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":0,"N/D":0},"Tuesday":{"AM":0,"PM":0,"N/D":0},"Wednesday":{"AM":0,"PM":0,"N/D":0},"Thursday":{"AM":0,"PM":0,"N/D":0},"Friday":{"AM":0,"PM":0,"N/D":0},"Saturday":{"AM":0,"PM":0,"N/D":0},"Sunday":{"AM":0,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":0,"delay":0,"early":0},"N/D__BULKY (BK)":{"total":0,"wd":{"Monday":0,"Tuesday":0,"Wednesday":0,"Thursday":0,"Friday":0,"Saturday":0,"Sunday":0},"svc":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"ch":{"SMG3":0,"EMG22":0,"SMG3_S":0},"plf":{},"origin":{},"wdch":{"Monday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Tuesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Wednesday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Thursday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Friday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Saturday":{"SMG3":0,"EMG22":0,"SMG3_S":0},"Sunday":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"wdci":{"Monday":{"AM":0,"PM":0,"N/D":0},"Tuesday":{"AM":0,"PM":0,"N/D":0},"Wednesday":{"AM":0,"PM":0,"N/D":0},"Thursday":{"AM":0,"PM":0,"N/D":0},"Friday":{"AM":0,"PM":0,"N/D":0},"Saturday":{"AM":0,"PM":0,"N/D":0},"Sunday":{"AM":0,"PM":0,"N/D":0}},"svcch":{"CONVENCIONAL":{"SMG3":0,"EMG22":0,"SMG3_S":0},"PLACE PICK-UP (PU)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"VOLUMOSO (VM)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"SAME DAY (SD)":{"SMG3":0,"EMG22":0,"SMG3_S":0},"BULKY (BK)":{"SMG3":0,"EMG22":0,"SMG3_S":0}},"cici":{"AM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"PM":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0},"N/D":{"CONVENCIONAL":0,"PLACE PICK-UP (PU)":0,"VOLUMOSO (VM)":0,"SAME DAY (SD)":0,"BULKY (BK)":0}},"on_time":0,"delay":0,"early":0}};
+
+// ─── STATE ─────────────────────────────────────────────────
+let selCiclo = 'ALL', selSvc = 'ALL';
+function key() { return `${selCiclo}__${selSvc}`; }
+function d() { return DATA[key()] || DATA['ALL__ALL']; }
+
+// ─── CHARTS ────────────────────────────────────────────────
+let charts = {};
+function mkChart(id, cfg) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), cfg);
+}
+
+// ─── RENDER ────────────────────────────────────────────────
+function render() {
+  const D = d();
+  const tot = D.total;
+
+  // Header total
+  document.getElementById('hdrTotal').textContent = tot.toLocaleString('pt-BR');
+
+  // Active label
+  const lCiclo = selCiclo === 'ALL' ? 'Todos os Ciclos' : selCiclo;
+  const lSvc = selSvc === 'ALL' ? 'Todos os Services' : selSvc;
+  document.getElementById('activeLabel').textContent = `${lCiclo} · ${lSvc}`;
+
+  // KPI Row
+  const svcColors = [C.Y, C.B, C.G, C.O, C.R];
+  if (selSvc === 'ALL') {
+    const kpis = SVCS.map((s,i) => ({ label: SVCS_SHORT[i], val: D.svc[s], color: svcColors[i] }));
+    document.getElementById('kpiRow').innerHTML =
+      `<div class="kpi-box total-box"><div class="kv">${tot.toLocaleString('pt-BR')}</div><div class="kl">Total pcts</div><div class="kp">${lCiclo}</div></div>` +
+      kpis.map(k => `<div class="kpi-box"><div class="kv">${k.val.toLocaleString('pt-BR')}</div><div class="kl">${k.label}</div><div class="kp" style="color:${k.color}">${tot>0?(k.val/tot*100).toFixed(1):0}%</div></div>`).join('');
+  } else {
+    document.getElementById('kpiRow').innerHTML =
+      `<div class="kpi-box total-box"><div class="kv">${tot.toLocaleString('pt-BR')}</div><div class="kl">Total pcts</div></div>
+       <div class="kpi-box"><div class="kv">${lCiclo}</div><div class="kl">Ciclo</div></div>
+       <div class="kpi-box"><div class="kv">${lSvc.replace(' (PU)','').replace(' (VM)','').replace(' (SD)','').replace(' (BK)','')}</div><div class="kl">Service Type</div></div>`;
+  }
+
+  // 1. Weekday bar
+  mkChart('chartWeekday', {
+    type:'bar',
+    data: { labels: WD_PT, datasets:[{ label:'pcts', data: WD.map(d=>D.wd[d]), backgroundColor: WD.map((_,i)=>i<2?C.Y:'rgba(255,230,0,0.35)'), borderRadius:2 }] },
+    options: { responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${ctx.raw.toLocaleString('pt-BR')} pcts (${tot>0?(ctx.raw/tot*100).toFixed(1):0}%)`}} },
+      scales:{ x:{grid:{color:gridC}}, y:{grid:{color:gridC}, ticks:{callback:v=>(v/1000).toFixed(0)+'k'}} }
+    }
+  });
+
+  // 2. Service doughnut
+  const svcVals = SVCS.map(s=>D.svc[s]);
+  mkChart('chartService', {
+    type:'doughnut',
+    data:{ labels: SVCS.map((s,i)=>SVCS_SHORT[i]), datasets:[{ data:svcVals, backgroundColor:[C.Y,C.B,C.G,C.O,C.R], borderColor:C.N, borderWidth:2 }] },
+    options:{ responsive:true, maintainAspectRatio:false, cutout:'62%',
+      plugins:{ legend:{position:'right',labels:{boxWidth:10,padding:10,font:{size:10}}},
+        tooltip:{callbacks:{label:ctx=>` ${ctx.raw.toLocaleString('pt-BR')} (${tot>0?(ctx.raw/tot*100).toFixed(1):0}%)`}} }
+    }
+  });
+
+  // 3. Channel bars
+  const chVals = CHS.map(c=>D.ch[c]);
+  const maxCh = Math.max(...chVals,1);
+  const chColors = [C.Y, C.B, C.G];
+  document.getElementById('channelBars').innerHTML = CHS.map((c,i)=>`
+    <div class="hbar-item">
+      <div class="hbar-top"><span class="hbar-name">${c}</span>
+        <span class="hbar-val">${chVals[i].toLocaleString('pt-BR')} <span style="color:var(--gray);font-size:10px">(${tot>0?(chVals[i]/tot*100).toFixed(1):0}%)</span></span>
+      </div>
+      <div class="hbar-track"><div class="hbar-fill" style="width:${(chVals[i]/maxCh*100).toFixed(0)}%;background:${chColors[i]}"></div></div>
+    </div>`).join('');
+
+  // 4. Ciclo doughnut
+  const ciVals = CICLOS.map(c=>D.wdci ? Object.values(D.wdci).reduce((s,wd)=>s+(wd[c]||0),0) : 0);
+  // recalculate from wdci
+  const amTot = WD.reduce((s,d)=>s+(D.wdci[d]?.AM||0),0);
+  const pmTot = WD.reduce((s,d)=>s+(D.wdci[d]?.PM||0),0);
+  const ndTot = WD.reduce((s,d)=>s+(D.wdci[d]?.['N/D']||0),0);
+  mkChart('chartCiclo', {
+    type:'doughnut',
+    data:{ labels:['AM','PM','N/D'], datasets:[{ data:[amTot,pmTot,ndTot], backgroundColor:[C.B,C.O,C.GR], borderColor:C.N, borderWidth:2 }] },
+    options:{ responsive:true, maintainAspectRatio:false, cutout:'60%',
+      plugins:{ legend:{position:'right',labels:{boxWidth:10,padding:12}},
+        tooltip:{callbacks:{label:ctx=>` ${ctx.raw.toLocaleString('pt-BR')} (${tot>0?(ctx.raw/tot*100).toFixed(1):0}%)`}} }
+    }
+  });
+
+  // 5. Weekday x Channel stacked
+  mkChart('chartWdChannel', {
+    type:'bar',
+    data:{ labels:WD_PT, datasets: CHS.map((c,i)=>({ label:c, data:WD.map(d=>D.wdch[d][c]), backgroundColor:[C.Y,C.B,C.G][i], borderRadius:2 })) },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{labels:{boxWidth:10,padding:10,font:{size:10}}} },
+      scales:{ x:{stacked:true,grid:{color:gridC}}, y:{stacked:true,grid:{color:gridC},ticks:{callback:v=>(v/1000).toFixed(0)+'k'}} }
+    }
+  });
+
+  // 6. Weekday x Ciclo stacked
+  mkChart('chartWdCiclo', {
+    type:'bar',
+    data:{ labels:WD_PT, datasets:[
+      { label:'AM',  data:WD.map(d=>D.wdci[d].AM),  backgroundColor:C.B,  borderRadius:2 },
+      { label:'PM',  data:WD.map(d=>D.wdci[d].PM),  backgroundColor:C.O,  borderRadius:2 },
+      { label:'N/D', data:WD.map(d=>D.wdci[d]['N/D']), backgroundColor:'rgba(136,153,170,0.5)', borderRadius:2 },
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{labels:{boxWidth:10,padding:10,font:{size:10}}} },
+      scales:{ x:{stacked:true,grid:{color:gridC}}, y:{stacked:true,grid:{color:gridC},ticks:{callback:v=>(v/1000).toFixed(0)+'k'}} }
+    }
+  });
+
+  // 7. Service x Channel table
+  const svcChRows = SVCS.map((s,i)=>{
+    const smg3=D.svcch[s].SMG3, emg22=D.svcch[s].EMG22, smg3s=D.svcch[s].SMG3_S;
+    const rowTot=smg3+emg22+smg3s;
+    if(rowTot===0) return '';
+    return `<tr><td>${SVCS_SHORT[i]} <span style="color:var(--gray);font-size:9px">${s}</span></td><td>${smg3.toLocaleString('pt-BR')}</td><td>${emg22.toLocaleString('pt-BR')}</td><td>${smg3s.toLocaleString('pt-BR')}</td><td>${rowTot.toLocaleString('pt-BR')}</td><td>${tot>0?(rowTot/tot*100).toFixed(1):0}%</td></tr>`;
+  }).join('');
+  document.getElementById('svcChTable').innerHTML = `<table class="tbl"><thead><tr>
+    <th>Service Type</th><th><span class="tag tag-smg3">SMG3</span></th><th><span class="tag tag-emg22">EMG22</span></th><th><span class="tag tag-smg3s">SMG3_S</span></th><th>Total</th><th>%</th>
+  </tr></thead><tbody>${svcChRows}<tr class="total-row"><td>TOTAL</td><td>${D.ch.SMG3.toLocaleString('pt-BR')}</td><td>${D.ch.EMG22.toLocaleString('pt-BR')}</td><td>${D.ch.SMG3_S.toLocaleString('pt-BR')}</td><td>${tot.toLocaleString('pt-BR')}</td><td>100%</td></tr></tbody></table>`;
+
+  // 8. Facility chart
+  const plfEntries = Object.entries(D.plf).sort((a,b)=>b[1]-a[1]);
+  const cicloMap = {BRSP19:'AM',BRSP02:'AM',BRMG01:'AM',BRSP04:'AM',BRMG02:'AM',BRXSP18:'AM',BRXSP14:'AM',BRMG03:'AM',BRXSP9:'AM',BRSP09:'AM',BRSP10:'PM',BRXSP10:'PM',BRXSP16:'PM',BRXSP5:'PM'};
+  mkChart('chartFacility', {
+    type:'bar',
+    data:{ labels:plfEntries.map(e=>e[0]), datasets:[{ label:'pcts', data:plfEntries.map(e=>e[1]),
+      backgroundColor:plfEntries.map(e=>cicloMap[e[0]]==='AM'?'rgba(79,195,247,0.8)':cicloMap[e[0]]==='PM'?'rgba(255,183,77,0.8)':'rgba(136,153,170,0.5)'), borderRadius:2 }]
+    },
+    options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${ctx.raw.toLocaleString('pt-BR')} (${tot>0?(ctx.raw/tot*100).toFixed(1):0}%)`}} },
+      scales:{ x:{grid:{color:gridC},ticks:{callback:v=>(v/1000).toFixed(0)+'k'}}, y:{grid:{display:false},ticks:{color:'#ccc',font:{size:10}}} }
+    }
+  });
+
+  // 9. Origin table
+  const origEntries = Object.entries(D.origin).sort((a,b)=>b[1]-a[1]);
+  const maxOrig = origEntries[0]?.[1] || 1;
+  if (origEntries.length === 0) {
+    document.getElementById('originTableBody').innerHTML = '<tr><td colspan="5" class="empty-state">Nenhum dado para os filtros selecionados</td></tr>';
+  } else {
+    document.getElementById('originTableBody').innerHTML = origEntries.map((e,i)=>`
+      <tr>
+        <td style="color:var(--gray);font-family:'JetBrains Mono'">${String(i+1).padStart(2,'0')}</td>
+        <td style="font-family:'JetBrains Mono'">${e[0]}</td>
+        <td>${e[1].toLocaleString('pt-BR')}</td>
+        <td>${tot>0?(e[1]/tot*100).toFixed(1):0}%</td>
+        <td style="text-align:left"><div style="width:110px;height:5px;background:rgba(255,255,255,0.07);border-radius:2px;overflow:hidden"><div style="width:${(e[1]/maxOrig*100).toFixed(0)}%;height:100%;background:var(--yellow);border-radius:2px"></div></div></td>
+      </tr>`).join('');
+  }
+
+  // 10. Ciclo x SVC table
+  const ciSvcRows = CICLOS.map(ci=>{
+    const vals = SVCS.map(s=>D.cici[ci][s]);
+    const rowTot = vals.reduce((a,b)=>a+b,0);
+    if(rowTot===0) return '';
+    const badge = ci==='AM'?'badge-am':ci==='PM'?'badge-pm':'badge-nd';
+    return `<tr><td><span class="badge ${badge}">${ci}</span></td>${vals.map(v=>`<td>${v.toLocaleString('pt-BR')}</td>`).join('')}<td>${rowTot.toLocaleString('pt-BR')}</td></tr>`;
+  }).join('');
+  document.getElementById('cicloSvcTable').innerHTML = `<table class="tbl"><thead><tr>
+    <th>Ciclo</th>${SVCS_SHORT.map(s=>`<th>${s}</th>`).join('')}<th>Total</th>
+  </tr></thead><tbody>${ciSvcRows}
+  <tr class="total-row"><td>TOTAL</td>${SVCS.map(s=>`<td>${D.svc[s].toLocaleString('pt-BR')}</td>`).join('')}<td>${tot.toLocaleString('pt-BR')}</td></tr>
+  </tbody></table>`;
+}
+
+// ─── FILTER LOGIC ──────────────────────────────────────────
+function setFilter(type, el) {
+  const val = el.dataset.val;
+  const group = el.dataset.filter;
+  document.querySelectorAll(`[data-filter="${group}"]`).forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  if (type === 'ciclo') selCiclo = val;
+  else selSvc = val;
+  // Check if combo exists
+  if (!DATA[key()]) {
+    // fallback: show empty gracefully
+  }
+  render();
+}
+
+// ─── INIT ──────────────────────────────────────────────────
+render();
+</script>
+</body>
+</html>
